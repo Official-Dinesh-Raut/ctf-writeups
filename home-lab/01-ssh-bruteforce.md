@@ -126,16 +126,16 @@ Comparing the host's raw `auth.log` timestamps (converted to `UTC+05:45`) agains
 
 ## What I Learned
 
-- `sudo` command logging can pollute `auth.log` searches if your search keyword appears in a command you ran earlier — filtering by `sshd` first keeps the results clean.
+- `sudo` command logging can pollute `auth.log` searches if your search keyword appears in a command you ran earlier - filtering by `sshd` first keeps the results clean.
 - Request timing and event ordering (not just raw failure counts) are what separate automated tool behavior from human mistypes.
-- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds — and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
+- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds - and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
 
 ---
 
 *Note: source/target IPs and usernames in this writeup are from an isolated personal lab network and do not correspond to any production system.*
 
  from human mistypes.
-- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds — and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
+- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds - and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
 
 ---
 
