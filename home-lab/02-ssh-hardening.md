@@ -58,7 +58,7 @@ ssh -i ~/.ssh/lab_vm_key analyst@192.168.122.44
 
 ![Key-based login working without password](screenshots/lab2p3-key-login-works.png)
 
-Logged straight in with zero password prompt. *(Note: key-based auth was configured on `analyst` so administrative access stayed intact, while `labtarget` was left with its weak password to serve as the target for the Hydra re-test—since `PasswordAuthentication no` applies globally across all accounts.)*
+Logged straight in with zero password prompt. *(Note: key-based auth was configured on `analyst` so administrative access stayed intact, while `labtarget` was left with its weak password to serve as the target for the Hydra re-test-since `PasswordAuthentication no` applies globally across all accounts.)*
 
 ## Hardening `sshd_config`
 
