@@ -1,89 +1,141 @@
-# Detecting SSH Brute-Force Activity Through Log Analysis
+# Detecting SSH Brute-Force Activity Through Log Analysis and Wazuh SIEM
 
 **Author:** Dinesh
 **Category:** SOC / Blue Team
-**Environment:** Debian 13 VM (QEMU/libvirt), Hydra, `/var/log/auth.log`
+**Environment:** Debian 13 VM (QEMU/libvirt), Hydra, `/var/log/auth.log`, Wazuh v4.14.7 (Docker)
 
 ---
 
 ## Goal
 
-Simulate an SSH brute-force attack against an isolated VM and determine, purely from log evidence, whether an attack occurred, who it targeted, how it behaved, and whether it succeeded - without being told any of that in advance.
+Simulate an SSH brute-force attack against an isolated VM and verify the activity using two layers of visibility: first by inspecting raw host logs (`/var/log/auth.log`) directly, and second by seeing how a centralized SIEM (Wazuh) detects, correlates, and maps those same events in real time.
 
 ## Environment
 
 | Component | Detail |
 |---|---|
-| Target | Debian 13, `openssh-server`, `rsyslog` for flat-file logging |
-| Attacker | Host machine, `hydra` |
+| Target | Debian 13 (`linux-victim`, IP `192.168.122.44`), `openssh-server`, `rsyslog`, Wazuh Agent v4.14.7 (ID `003`) |
+| SIEM | Single-node Wazuh v4.14.7 (Manager, Indexer, Dashboard running in Docker on the host) |
+| Attacker | Host machine (`192.168.122.1`), `hydra` v9.7 |
 | Network | Isolated libvirt NAT network (`192.168.122.0/24`) |
-| Target account | `labtarget`, intentionally weak password, placed last in a small custom wordlist |
+| Target account | `labtarget`, intentionally weak password (`123pass`), placed last in a 10-entry custom wordlist |
 
 ## Setup
 
-1. Installed and enabled `rsyslog` on the target so SSH auth events write to `/var/log/auth.log` in a flat, greppable format.
-2. Created a throwaway low-privilege account (`labtarget`) rather than attacking a real admin account, to keep the blast radius contained to the lab.
-3. Built a small custom wordlist (not downloaded) so the "correct" password's position in the list is known and controllable.
+1. Installed and enabled `rsyslog` on `linux-victim` so SSH authentication events write to `/var/log/auth.log` in a flat, greppable format.
+2. Created a throwaway low-privilege account (`labtarget`) rather than targeting a real admin account, keeping the blast radius contained to the lab.
+3. Built a 10-line custom wordlist with `123pass` on the final line so the exact attempt count and position were known beforehand.
+4. Enrolled `linux-victim` into the Wazuh manager and confirmed it showed **Active** in the Wazuh dashboard before starting the run.
+
+![Wazuh agent active](screenshots/lab1-agent-active.png)
 
 ## Attack
 
 From the host:
 
-    hydra -l labtarget -P ~/wordlist.txt ssh://192.168.122.44
+```bash
+hydra -l labtarget -P ~/wordlist.txt ssh://192.168.122.44
+```
 
-![hydra attack output](screenshots/hydrapart.png)
+![Hydra attack output](screenshots/lab1-hydra-attack.png)
 
-Hydra ran 7 login attempts against the target, using 7 parallel tasks by default. It found the correct password (`123pass`) and reported one valid credential pair.
+Hydra ran 10 login tries against `192.168.122.44` using 10 parallel tasks (`20:12:54` to `20:12:58`, 4 seconds total). It cracked the password (`123pass`) and reported one valid credential pair.
 
-## Detection and Analysis
+## Host-Level Detection and Log Analysis
 
-Filtered the auth log specifically for `sshd` entries to avoid matching the analysis commands themselves (a `sudo grep ...` command is logged by `sudo`, and if that command's text contains the search string, naive greps match their own history):
+Filtered `/var/log/auth.log` specifically for `sshd` entries to avoid matching my own `sudo grep` commands (since `sudo` logs every command run, naive greps will match their own command history if the search string appears in the command):
 
-    sudo grep "sshd" /var/log/auth.log | grep "Failed password"
-    sudo grep "sshd" /var/log/auth.log | grep "Accepted password"
+```bash
+sudo grep "sshd" /var/log/auth.log | grep "Failed password"
+sudo grep "sshd" /var/log/auth.log | grep "Accepted password"
+```
 
-![failed and accepted password lines](screenshots/logspart.png)
+![Failed and accepted password lines](screenshots/lab1-failed-accepted.png)
 
-6 failed attempts and 1 accepted login, all for the account `labtarget`, all from the same source IP, all within about 0.3 seconds of each other — matching the 7 login tries Hydra reported.
+9 failed attempts and 1 accepted login, all targeting `labtarget`, all coming from `192.168.122.1` across different ephemeral source ports — matching the 10 total tries Hydra reported.
 
 **Failed attempts by source IP and by targeted username:**
 
-    sudo grep "sshd" /var/log/auth.log | grep "Failed password" | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn
-    sudo grep "sshd" /var/log/auth.log | grep "Failed password" | awk '{print $(NF-5)}' | sort | uniq -c
+```bash
+sudo grep "sshd" /var/log/auth.log | grep "Failed password" | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn
+sudo grep "sshd" /var/log/auth.log | grep "Failed password" | awk '{print $(NF-5)}' | sort | uniq -c
+```
 
-![per-IP and per-username counts](screenshots/logspart2.png)
+![Per-IP and per-username counts](screenshots/lab1-ip-username-counts.png)
 
-All 6 failures: one source IP (`192.168.122.1`), one targeted username (`labtarget`) — a focused credential attack against a single known account, not a broad spray across multiple usernames.
+All 9 failures came from one IP (`192.168.122.1`) and hit one username (`labtarget`) — a targeted brute-force against a known account rather than a wide spray across multiple users.
 
 **First and last login-related event in the run:**
 
-    sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password" | head -1
-    sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password" | tail -1
+```bash
+sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password" | head -1
+sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password" | tail -1
+```
 
-![first and last event, accepted login logged before the failures](screenshots/logspart3.png)
+![First and last event timestamps](screenshots/lab1-timing-order.png)
 
-The accepted login (`05:05:28.374`) is timestamped *before* several of the failed attempts (`05:05:30.3xx` - `05:05:30.6xx`). This looks backwards if you assume a wordlist is tried strictly one password at a time, but it isn't a logging error: Hydra's warning banner in the attack output states it was running with up to 7 parallel tasks. Several login attempts were fired at effectively the same moment, and the connection testing the correct password simply completed and logged slightly earlier than some of the wrong-password attempts, purely due to processing/network timing. A successful login appearing chronologically ahead of some failures is itself a signal of concurrent, tool-driven attempts rather than someone trying passwords one at a time by hand.
+The accepted login (`09:27:55.702371-05:00`) is timestamped *before* all 9 failed attempts (`09:27:57.104967-05:00` – `09:27:58.139232-05:00`). That looks backwards if you picture a tool trying passwords strictly one after another, but it isn't a logging bug: Hydra fired 10 parallel worker tasks at once, and the thread testing `123pass` finished its SSH handshake and logged ~1.4 seconds before the other 9 failed threads finished rejecting. Seeing a valid login land chronologically ahead of a burst of failures is a clear tell of concurrent, automated attempts rather than manual typing.
+
+*(Note on clocks: `linux-victim` runs on `UTC-05:00`, while the host and Wazuh dashboard display `UTC+05:45` — so `09:27:55-05:00` in `auth.log` equals `14:27:55 UTC` and `20:12:55` in Wazuh.)*
+
+## Wazuh SIEM Detection
+
+Checking the **Threat Hunting** dashboard for `linux-victim` immediately surfaced the activity without needing to touch the VM:
+
+![Wazuh Threat Hunting dashboard](screenshots/lab1-wazuh-dashboard.png)
+
+The dashboard flagged the burst of authentication failures alongside MITRE ATT&CK mappings under **Credential Access** (`T1110` Brute Force / Password Guessing and `T1078` Valid Accounts).
+
+Filtering the **Events** view for authentication failures and brute-force rules (`rule.groups: (authentication_failed OR authentication_failures) OR rule.mitre.tactic: "Credential Access"`):
+
+![Wazuh failed and brute-force events list](screenshots/lab1-wazuh-failed-list.png)
+
+Alongside the individual failed login alerts (Rule `5760`, Level 5), Wazuh's correlation engine triggered two higher-severity detections:
+- **Rule `5763` (Level 10):** `sshd: brute force trying to get access to the system, Authentication failed.`
+- **Rule `40112` (Level 12):** `Multiple authentication failures followed by a success.`
+
+Expanding Rule `5763` confirms the exact target user (`labtarget`), source IP (`192.168.122.1`), frequency (`8` grouped failures), and MITRE technique (`T1110`):
+
+![Wazuh Rule 5763 brute-force alert detail](screenshots/lab1-wazuh-failed-detail.png)
+
+Filtering for `rule.groups: authentication_success` and inspecting the matching `20:12:56` session event confirms the successful compromise of `labtarget` right after the failure burst:
+
+![Wazuh successful login detail](screenshots/lab1-wazuh-success-detail.png)
+
+### Detection Latency
+
+Comparing the host's raw `auth.log` timestamps (converted to `UTC+05:45`) against Wazuh's alert timestamps:
+- **First failed login in `auth.log`:** `20:12:57.104`
+- **Last failed login in `auth.log`:** `20:12:58.139`
+- **Wazuh brute-force alert (`Rule 5763`) fired:** `20:12:58.227` — **~1.12 seconds** after the first failed attempt and **~0.09 seconds** after the final failure was written to disk.
 
 ## What the Evidence Shows
 
-- **Single source, single target:** every failed attempt came from one IP and targeted one username - consistent with a focused credential attack against a known account, not a broad username enumeration spray.
-- **Sub-second request timing:** 6 failed attempts logged within roughly 0.3 seconds is the clearest indicator this was automated rather than a person mistyping a password - no human can submit six distinct SSH authentication attempts in under a second.
-- **Out-of-order success:** the one accepted login was logged before some of the failed attempts, which matches Hydra's parallel-task behavior rather than a strictly sequential wordlist walk.
-- **Attack volume matches tool output:** 6 failed + 1 accepted = 7 total attempts, exactly matching Hydra's own reported "7 login tries."
+- **Single source, single target:** all 9 failed attempts came from `192.168.122.1` against `labtarget` — a focused credential attack against a known account.
+- **Sub-second clustering:** all 9 failures were logged within ~1.03 seconds (`09:27:57.104` to `09:27:58.139`), which rules out manual human typing.
+- **Out-of-order success:** the accepted login landed ~1.4 seconds before the failed attempts due to Hydra's 10 parallel tasks completing out of order.
+- **Exact volume match:** 9 failed + 1 accepted = 10 total events in `auth.log`, matching Hydra's `10 login tries` output.
+- **Near real-time SIEM correlation:** Wazuh ingested the journald/syslog stream, grouped the failures into a Level 10 brute-force alert (`Rule 5763`), and flagged the subsequent login (`Rule 40112`, Level 12) in just over one second.
 
 ## Recommendations / How to Defend
 
-- **Disable password authentication entirely, enforce key-only SSH** - eliminates this attack class outright rather than just detecting it.
-- **fail2ban or equivalent rate-limiting** - ban a source IP after N failed attempts within a short window; this dataset suggests a threshold well under one second between attempts as a strong automated-attack signal.
-- **Centralized log forwarding and alerting** (e.g. Wazuh) so this kind of pattern is surfaced automatically instead of requiring manual `grep` after the fact.
-- **Disable root login** and enforce non-default, non-guessable usernames for any account reachable over SSH.
+- **Disable password authentication and enforce SSH keys** — removes password brute-forcing as an attack vector completely.
+- **Use `fail2ban` or SSH rate-limiting** — automatically block source IPs after a small threshold of failed attempts within a tight window.
+- **Alert on Level 10+ Wazuh correlation rules (`5763` and `40112`)** — `Multiple authentication failures followed by a success` (`Rule 40112`) is especially high-signal because it indicates an active brute-force attack actually succeeded and needs immediate incident response.
+- **Disable root SSH login** and avoid predictable local usernames.
 
 ## What I Learned
 
-- `sudo`'s own command logging can contaminate `auth.log` searches if your search string happens to appear in a command you already ran - filtering by log source (`sshd`) before filtering by keyword avoids this.
-- Timing analysis (not just counting) is what actually separates "someone mistyped a password twice" from "this is a scripted attack" - the count alone isn't the signal, the sub-second clustering is.
-- My first pass at analysis was wrong. My initial grep returned noisy, misleading counts before I realized the problem. I caught and fixed it. I assumed a single grep command would give me clean data immediately - it didn't, and figuring out why taught me more about how logging actually works than if it had worked the first time.
-- Re-running the same attack twice produced different attempt counts (8 vs 6), both times matching Hydra's own reported number of login tries for that run - a reminder to always cross-check log-derived numbers against the tool's own summary output rather than assuming a fixed expected count.
+- `sudo` command logging can pollute `auth.log` searches if your search keyword appears in a command you ran earlier — filtering by `sshd` first keeps the results clean.
+- Request timing and event ordering (not just raw failure counts) are what separate automated tool behavior from human mistypes.
+- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds — and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
+
+---
+
+*Note: source/target IPs and usernames in this writeup are from an isolated personal lab network and do not correspond to any production system.*
+
+ from human mistypes.
+- Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds — and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
 
 ---
 
