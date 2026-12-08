@@ -1,7 +1,7 @@
 # Detecting SSH Brute-Force Activity Through Log Analysis and Wazuh SIEM
 
-**Author:** Dinesh
-**Category:** SOC / Blue Team
+**Author:** Dinesh  
+**Category:** SOC / Blue Team  
 **Environment:** Debian 13 VM (QEMU/libvirt), Hydra, `/var/log/auth.log`, Wazuh v4.14.7 (Docker)
 
 ---
@@ -52,7 +52,7 @@ sudo grep "sshd" /var/log/auth.log | grep "Accepted password"
 
 ![Failed and accepted password lines](screenshots/lab1-failed-accepted.png)
 
-9 failed attempts and 1 accepted login, all targeting `labtarget`, all coming from `192.168.122.1` across different ephemeral source ports — matching the 10 total tries Hydra reported.
+9 failed attempts and 1 accepted login, all targeting `labtarget`, all coming from `192.168.122.1` across different ephemeral source ports - matching the 10 total tries Hydra reported.
 
 **Failed attempts by source IP and by targeted username:**
 
@@ -63,7 +63,7 @@ sudo grep "sshd" /var/log/auth.log | grep "Failed password" | awk '{print $(NF-5
 
 ![Per-IP and per-username counts](screenshots/lab1-ip-username-counts.png)
 
-All 9 failures came from one IP (`192.168.122.1`) and hit one username (`labtarget`) — a targeted brute-force against a known account rather than a wide spray across multiple users.
+All 9 failures came from one IP (`192.168.122.1`) and hit one username (`labtarget`) - a targeted brute-force against a known account rather than a wide spray across multiple users.
 
 **First and last login-related event in the run:**
 
@@ -76,7 +76,7 @@ sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password"
 
 The accepted login (`09:27:55.702371-05:00`) is timestamped *before* all 9 failed attempts (`09:27:57.104967-05:00` – `09:27:58.139232-05:00`). That looks backwards if you picture a tool trying passwords strictly one after another, but it isn't a logging bug: Hydra fired 10 parallel worker tasks at once, and the thread testing `123pass` finished its SSH handshake and logged ~1.4 seconds before the other 9 failed threads finished rejecting. Seeing a valid login land chronologically ahead of a burst of failures is a clear tell of concurrent, automated attempts rather than manual typing.
 
-*(Note on clocks: `linux-victim` runs on `UTC-05:00`, while the host and Wazuh dashboard display `UTC+05:45` — so `09:27:55-05:00` in `auth.log` equals `14:27:55 UTC` and `20:12:55` in Wazuh.)*
+*(Note on clocks: `linux-victim` runs on `UTC-05:00`, while the host and Wazuh dashboard display `UTC+05:45` - so `09:27:55-05:00` in `auth.log` equals `14:27:55 UTC` and `20:12:55` in Wazuh.)*
 
 ## Wazuh SIEM Detection
 
@@ -107,11 +107,11 @@ Filtering for `rule.groups: authentication_success` and inspecting the matching 
 Comparing the host's raw `auth.log` timestamps (converted to `UTC+05:45`) against Wazuh's alert timestamps:
 - **First failed login in `auth.log`:** `20:12:57.104`
 - **Last failed login in `auth.log`:** `20:12:58.139`
-- **Wazuh brute-force alert (`Rule 5763`) fired:** `20:12:58.227` — **~1.12 seconds** after the first failed attempt and **~0.09 seconds** after the final failure was written to disk.
+- **Wazuh brute-force alert (`Rule 5763`) fired:** `20:12:58.227` - **~1.12 seconds** after the first failed attempt and **~0.09 seconds** after the final failure was written to disk.
 
 ## What the Evidence Shows
 
-- **Single source, single target:** all 9 failed attempts came from `192.168.122.1` against `labtarget` — a focused credential attack against a known account.
+- **Single source, single target:** all 9 failed attempts came from `192.168.122.1` against `labtarget` - a focused credential attack against a known account.
 - **Sub-second clustering:** all 9 failures were logged within ~1.03 seconds (`09:27:57.104` to `09:27:58.139`), which rules out manual human typing.
 - **Out-of-order success:** the accepted login landed ~1.4 seconds before the failed attempts due to Hydra's 10 parallel tasks completing out of order.
 - **Exact volume match:** 9 failed + 1 accepted = 10 total events in `auth.log`, matching Hydra's `10 login tries` output.
@@ -119,9 +119,9 @@ Comparing the host's raw `auth.log` timestamps (converted to `UTC+05:45`) agains
 
 ## Recommendations / How to Defend
 
-- **Disable password authentication and enforce SSH keys** — removes password brute-forcing as an attack vector completely.
-- **Use `fail2ban` or SSH rate-limiting** — automatically block source IPs after a small threshold of failed attempts within a tight window.
-- **Alert on Level 10+ Wazuh correlation rules (`5763` and `40112`)** — `Multiple authentication failures followed by a success` (`Rule 40112`) is especially high-signal because it indicates an active brute-force attack actually succeeded and needs immediate incident response.
+- **Disable password authentication and enforce SSH keys** - removes password brute-forcing as an attack vector completely.
+- **Use `fail2ban` or SSH rate-limiting** - automatically block source IPs after a small threshold of failed attempts within a tight window.
+- **Alert on Level 10+ Wazuh correlation rules (`5763` and `40112`)** - `Multiple authentication failures followed by a success` (`Rule 40112`) is especially high-signal because it indicates an active brute-force attack actually succeeded and needs immediate incident response.
 - **Disable root SSH login** and avoid predictable local usernames.
 
 ## What I Learned
