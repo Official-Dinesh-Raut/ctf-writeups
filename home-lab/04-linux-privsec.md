@@ -1,7 +1,7 @@
 # Linux Privilege Escalation Basics: SUID, `sudoers`, and Cron Abuse
 
-**Author:** Dinesh
-**Category:** Pentest / Red & Blue Team
+**Author:** Dinesh  
+**Category:** Pentest / Red & Blue Team  
 **Environment:** Debian 13 VM (QEMU/libvirt), `find`, `vim`, `cron`
 
 ---
