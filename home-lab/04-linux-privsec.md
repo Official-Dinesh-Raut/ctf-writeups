@@ -17,7 +17,7 @@ Deliberately introduce three classic Linux privilege escalation misconfiguration
 | Target | Debian 13 (`linux-victim`, IP `192.168.122.44`), built on the Lab 3 hardened + `nftables` snapshot |
 | Admin Account | `analyst` (sudo-capable account used only for setup and remediation) |
 | Attacker Account | `lowpriv` (`uid=1002`, standard unprivileged user with no `sudo` group membership) |
-| Reference | [GTFOBins](https://github.io) for standard Unix binary privilege-escalation techniques |
+| Reference | [GTFOBins](https://gtfobins.org) for standard Unix binary privilege-escalation techniques |
 
 ## Baseline Unprivileged Account
 
@@ -50,7 +50,7 @@ Searched the filesystem for all files with the SUID permission bit (`-perm -4000
 find / -perm -4000 -type f 2>/dev/null
 ```
 
-Alongside standard system SUID binaries (`passwd`, `sudo`, `su`, `mount`), `/usr/local/bin/find_suid` stood out immediately as a non-standard binary in `/usr/local/bin/`. Using the [GTFOBins `find` SUID](https://github.io) technique, spawned a shell with `-p` so `/bin/sh` preserves the effective UID (`euid=0`) instead of dropping privileges:
+Alongside standard system SUID binaries (`passwd`, `sudo`, `su`, `mount`), `/usr/local/bin/find_suid` stood out immediately as a non-standard binary in `/usr/local/bin/`. Using the [GTFOBins `find` SUID](https://gtfobins.org) technique, spawned a shell with `-p` so `/bin/sh` preserves the effective UID (`euid=0`) instead of dropping privileges:
 
 ```bash
 /usr/local/bin/find_suid . -exec /bin/sh -p \; -quit
@@ -84,7 +84,7 @@ lowpriv ALL=(ALL) NOPASSWD: /usr/bin/vim
 ```
 
 ### Enumeration & Exploitation (`lowpriv`)
-Checked allowed `sudo` commands with `sudo -l`, which revealed `(ALL) NOPASSWD: /usr/bin/vim`. Following the [GTFOBins `vim` sudo](https://github.io) technique, used Vim's `:!` command execution feature to spawn a full root shell:
+Checked allowed `sudo` commands with `sudo -l`, which revealed `(ALL) NOPASSWD: /usr/bin/vim`. Following the [GTFOBins `vim` sudo](https://gtfobins.org) technique, used Vim's `:!` command execution feature to spawn a full root shell:
 
 ```bash
 sudo -l
