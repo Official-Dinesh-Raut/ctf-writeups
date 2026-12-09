@@ -132,8 +132,6 @@ Comparing the host's raw `auth.log` timestamps (converted to `UTC+05:45`) agains
 
 ---
 
-*Note: source/target IPs and usernames in this writeup are from an isolated personal lab network and do not correspond to any production system.*
-
  from human mistypes.
 - Cross-checking host logs against SIEM alerts showed how Wazuh turns noisy, low-level failed login events (`Rule 5760`, Level 5) into actionable, high-severity detections (`Rule 5763` and `Rule 40112`) within seconds - and why keeping VM and SIEM timezones accounted for matters during timeline reconstruction.
 
