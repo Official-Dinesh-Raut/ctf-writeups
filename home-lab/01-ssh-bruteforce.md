@@ -74,7 +74,7 @@ sudo grep "sshd" /var/log/auth.log | grep -E "Failed password|Accepted password"
 
 ![First and last event timestamps](screenshots/lab1-timing-order.png)
 
-The accepted login (`09:27:55.702371-05:00`) is timestamped *before* all 9 failed attempts (`09:27:57.104967-05:00` – `09:27:58.139232-05:00`). That looks backwards if you picture a tool trying passwords strictly one after another, but it isn't a logging bug: Hydra fired 10 parallel worker tasks at once, and the thread testing `123pass` finished its SSH handshake and logged ~1.4 seconds before the other 9 failed threads finished rejecting. Seeing a valid login land chronologically ahead of a burst of failures is a clear tell of concurrent, automated attempts rather than manual typing.
+The accepted login (`09:27:55.702371-05:00`) is timestamped *before* all 9 failed attempts (`09:27:57.104967-05:00` - `09:27:58.139232-05:00`). That looks backwards if you picture a tool trying passwords strictly one after another, but it isn't a logging bug: Hydra fired 10 parallel worker tasks at once, and the thread testing `123pass` finished its SSH handshake and logged ~1.4 seconds before the other 9 failed threads finished rejecting. Seeing a valid login land chronologically ahead of a burst of failures is a clear tell of concurrent, automated attempts rather than manual typing.
 
 *(Note on clocks: `linux-victim` runs on `UTC-05:00`, while the host and Wazuh dashboard display `UTC+05:45` - so `09:27:55-05:00` in `auth.log` equals `14:27:55 UTC` and `20:12:55` in Wazuh.)*
 
